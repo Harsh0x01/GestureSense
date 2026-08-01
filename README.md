@@ -1,5 +1,7 @@
 # GestureSense
 
+[![CI](https://github.com/Harsh0x01/GestureSense/actions/workflows/ci.yml/badge.svg)](https://github.com/Harsh0x01/GestureSense/actions/workflows/ci.yml)
+
 Real-time **hand gesture + facial expression recognition** from one webcam
 feed, built for research and learning. Two MediaPipe models run on every
 frame; the outputs are classified, smoothed, and fused into a single state
@@ -42,8 +44,57 @@ config.py/.yaml     all thresholds + event rules as data (deep-merged defaults)
 collect_data.py     capture labeled hand landmarks to CSV
 data_cleaner.py     GUI to review/delete bad samples before training
 train_model.py      train/evaluate the RandomForest from that CSV
+tools/generate_synthetic_data.py   privacy-safe synthetic training data
+tools/make_demo.py  offline demo GIF (no webcam, no personal footage)
 recorder.py         record (states + events + video); replay.py plays/checks
 test_*.py           unit tests (python test_<name>.py)
+```
+
+## Demo
+
+![GestureSense stage-5 demo](demo/demo.gif)
+
+[`demo/demo.gif`](demo/demo.gif) shows the stage-5 ML pipeline running on real
+detections with **no webcam and no personal data**:
+
+1. two real hands detected by MediaPipe and labeled `open_palm` (rules + ML
+   agree), then
+2. a sweep across all 7 gesture classes, each rendered from a synthetic sample
+   in `data/gesture_samples.csv` with the rule and ML predictions side by side,
+   then
+3. the face-expression pipeline on a stock image.
+
+Regenerate it anytime with `python tools/make_demo.py`.
+
+```
+                 ┌─────────────────────────────┐
+  camera ──────► │ detectors.py                │ ──► hand landmarks (21 pts)
+                 │  MediaPipe Tasks API        │ ──► face landmarks + 52
+                 └──────────────┬──────────────┘     blendshapes + pose matrix
+                                │
+                 ┌──────────────▼──────────────┐
+                 │ classifiers                 │
+                 │  gestures.py        rules   │
+                 │  gesture_ml.py      ML/ens. │
+                 │  face_expression.py rules   │
+                 │  motion.py / head_pose.py / │
+                 │  gaze.py            dynamics│
+                 └──────────────┬──────────────┘
+                                │
+                 ┌──────────────▼──────────────┐
+                 │ fusion.py → CombinedState   │  e.g. thumbs_up + happy
+                 │ events.py   → EventBus      │  enters/leaves + combos
+                 └──────────────┬──────────────┘
+                                │
+                 ┌──────────────▼──────────────┐
+                 │ actions.py  → keyboard/btn  │
+                 │ recorder.py → session log   │
+                 └─────────────────────────────┘
+
+  Training side (offline, privacy-safe):
+   tools/generate_synthetic_data.py ─► data/gesture_samples.csv ─► train_model.py
+   ─► models/gesture_rf.joblib   (a pre-trained model is shipped, no webcam
+                                   or personal hand data required)
 ```
 
 ## Setup
@@ -59,8 +110,10 @@ pip install -r requirements.txt
   **not** included, which is why everything routes through `detectors.py`.
   Do **not** install `opencv-python` alongside mediapipe's
   `opencv-contrib-python` — they corrupt each other's `cv2` directory.
-- First run downloads nothing: the two model files are already in `models/`
-  (`hand_landmarker.task`, `face_landmarker.task`).
+- First run downloads nothing: the model files are already in `models/`
+  (`hand_landmarker.task`, `face_landmarker.task`, plus the pre-trained
+  `gesture_rf.joblib`), and the synthetic training set ships in
+  `data/gesture_samples.csv`.
 
 ## Quick start
 
@@ -91,12 +144,26 @@ or run any script directly. All webcam demos: press **q** or **ESC** to quit.
    - Builds on `pipeline.py`, the shared fused loop.
 5. **Stage 5** — ML gestures:
    ```
-   python collect_data.py      # hold 1-7 while posing to record samples
-   python data_cleaner.py      # optional: review/delete bad samples
-   python train_model.py       # trains + cross-validates + saves model
-   python train_model.py --calibrate   # calibrated probabilities (optional)
+   python tools/generate_synthetic_data.py   # optional: rebuild the dataset
+   python train_model.py                     # optional: retrain + save model
    python stage5_ml_gestures.py
    ```
+   - A pre-trained model is **shipped** (`models/gesture_rf.joblib`), so
+     stage 5 runs out of the box — no webcam recording needed. The training
+     data is **synthetic**: `tools/generate_synthetic_data.py` procedurally
+     re-poses a *real* MediaPipe hand skeleton (from `test_assets/hands.jpg`)
+     for each gesture, jitters/rotates/scales it, and verifies every sample
+     against the rule classifier before writing it — so the model is
+     privacy-safe and the labels and rules can never disagree. The base
+     skeleton has genuine landmarker proportions, so the trained model
+     generalizes to live webcam hands.
+   - Want a model tuned to your exact hand? Collect your own data instead:
+     ```
+     python collect_data.py      # hold 1-7 while posing to record samples
+     python data_cleaner.py      # optional: review/delete bad samples
+     python train_model.py       # trains + cross-validates + saves model
+     python train_model.py --calibrate   # calibrated probabilities (optional)
+     ```
    - Features are **translation, scale, and rotation-invariant**: hands are
      re-centered on the wrist, scaled to a common size, then rotated so the
      wrist→middle-PIP axis points straight up before measuring. Same pose at
@@ -135,6 +202,11 @@ python test_pipeline.py
 python test_replay.py
 python test_detectors.py        # needs models/ only (no webcam)
 ```
+
+Every test runs in CI on every push (`ubuntu-latest`, Python 3.12) via
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml), which also regenerates
+the synthetic dataset and retrains the model to prove the whole stage-5
+pipeline reproduces.
 
 ## Performance tuning
 
