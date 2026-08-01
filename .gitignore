@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Runtime-generated data (recreated by collect_data.py / recorder.py)
+data/combos.jsonl
+data/sessions/
+data/gesture_samples.csv
+
+# Recorded video fallbacks
+*.avi
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

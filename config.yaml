@@ -1,0 +1,69 @@
+# GestureSense configuration
+# --------------------------
+# Every tunable value in the project lives here so you can adjust behavior
+# without touching code. `config.py` deep-merges this over code defaults, so
+# anything you leave out falls back to a sane value. Edit + rerun = done.
+
+camera:
+  index: 0            # webcam index (0 = first camera)
+  width: 1280
+  height: 720
+  flip: true          # mirror the preview so waving feels natural
+
+detectors:
+  num_hands: 1        # max hands to track (2 for two-hand demos)
+  num_faces: 1
+
+processing:
+  process_width: 640  # detection runs on this width (fast), overlay on full
+
+smoothing:
+  gesture_window: 5    # StableLabel window: bigger = smoother, slower
+  expression_window: 5
+
+gestures:
+  extended_angle_deg: 150.0   # PIP angle above this = finger extended
+  thumb_ratio: 0.5            # thumb-spread / hand-size ratio = thumb out
+
+expressions:
+  smile: 0.55                 # happy
+  surprised_wide_eyes: 0.40   # surprised: wide eyes AND...
+  surprised_brow_up: 0.35     #   ...raised brows
+  angry_brow_down: 0.45       # angry
+  sad_frown: 0.35             # sad
+
+motion:                       # swipe / push / pull tuning
+  history_s: 0.25             # trajectory window
+  speed_hand_sizes_per_s: 2.5 # wrist speed (in hand sizes / s) = swipe
+  scale_speed_per_s: 1.5      # relative hand-growth / s = push or pull
+  cooldown_s: 0.4             # don't re-fire within this long
+
+head:
+  window_s: 0.4               # pose sliding window
+  nod_rad_per_s: 0.6          # pitch speed -> nod
+  shake_rad_per_s: 0.7        # yaw speed -> shake
+  tilt_rad_per_s: 0.6         # roll speed -> tilt
+  cooldown_s: 0.8
+
+gaze:
+  threshold: 0.20             # blendshape delta needed to leave "center"
+
+# Event-driven actions.
+# `on` is a glob pattern matched against event names:
+#   combo_enter:<gesture>+<expression>   /   combo_leave:...
+#   motion:swipe_left ...                /   nod / shake / tilt
+# `action` values: print | log_jsonl | key (see actions.make_action)
+events:
+  - on: "combo_enter:thumbs_up+happy"
+    action: {action: print}
+  - on: "combo_enter:*"
+    action: {action: log_jsonl, path: data/combos.jsonl}
+  # Presentation control (uncomment to enable real key presses):
+  # - on: "combo_enter:peace+*"
+  #   action: {action: key, key: arrow_right}
+  # - on: "combo_enter:fist+*"
+  #   action: {action: key, key: arrow_left}
+  # - on: "motion:swipe_right"
+  #   action: {action: key, key: media_next}
+  # - on: "motion:swipe_left"
+  #   action: {action: key, key: media_prev}
